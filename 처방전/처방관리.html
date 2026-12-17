@@ -1502,20 +1502,20 @@ function showDetail(id){
       ${rx.note?`<span>메모: ${rx.note}</span>`:''}
     </div>
     <div class="tbl-wrap"><table>
-      <thead><tr><th>#</th><th>약재명</th><th style="border-right:1px solid var(--border-2)">수치</th><th class="num">첩당g</th><th class="num" style="border-right:1px solid var(--border-2)">총량g</th><th style="border-right:1px solid var(--border-2)">근거</th><th class="num">1첩 금액</th><th class="num">총 금액</th></tr></thead>
+      <thead><tr><th>#</th><th>약재명</th><th style="border-right:1px solid var(--border-2)">수치</th><th class="num">첩당g</th><th class="num" style="border-right:1px solid var(--border-2)">총량g</th><th class="no-print" style="border-right:1px solid var(--border-2)">근거</th><th class="num">1첩 금액</th><th class="num">총 금액</th></tr></thead>
       <tbody>${rx.herbs.map((h,i)=>`<tr>
         <td style="color:var(--text-3);font-size:12px">${i+1}</td>
         <td${h.herb.includes('녹용')?' style="color:#dc2626;font-weight:700"':''}>${h.herb}</td>
         <td style="border-right:1px solid var(--border-2)">${h.suchi||''}</td>
         <td class="num">${h.qtyPerPack}</td>
         <td class="num" style="border-right:1px solid var(--border-2)">${fmt(h.qtyPerPack*packs)}</td>
-        <td style="border-right:1px solid var(--border-2);font-size:12px;color:var(--text-2)">${escH(h.reason||'')}</td>
+        <td class="no-print" style="border-right:1px solid var(--border-2);font-size:12px;color:var(--text-2)">${escH(h.reason||'')}</td>
         <td class="num">${fmtW((h.unitPrice??getPrice(h.herb))*h.qtyPerPack)}</td>
         <td class="num">${fmtW((h.unitPrice??getPrice(h.herb))*h.qtyPerPack*packs)}</td>
       </tr>`).join('')}</tbody>
     </table></div>
-    ${rx.caution?`<div class="caution-box" style="margin-top:.875rem"><b>⚠ 주의·변경 사인</b>${escH(rx.caution)}</div>`:''}
-    ${(rx.followUps||[]).length?`<div style="margin-top:.875rem;background:var(--surface-2);border-radius:8px;padding:.875rem 1rem">
+    ${rx.caution?`<div class="caution-box no-print" style="margin-top:.875rem"><b>⚠ 주의·변경 사인</b>${escH(rx.caution)}</div>`:''}
+    ${(rx.followUps||[]).length?`<div class="no-print" style="margin-top:.875rem;background:var(--surface-2);border-radius:8px;padding:.875rem 1rem">
       <div style="font-size:11px;font-weight:600;color:var(--text-3);letter-spacing:.04em;margin-bottom:.5rem">다음 내원 확인 질문</div>
       <div id="detail-fu"></div></div>`:''}
     ${(()=>{
@@ -1573,7 +1573,7 @@ function printRxDetail(rx){
   const src=document.getElementById('detail-modal-content');
   if(!src)return;
   const clone=src.cloneNode(true);
-  clone.querySelectorAll('button').forEach(b=>b.remove());
+  clone.querySelectorAll('button,.no-print').forEach(b=>b.remove());
   const styles=[...document.querySelectorAll('style')].map(s=>s.outerHTML).join('');
   const title=`${rx?.patientName||'처방'} - ${rx?.date||''}${rx?.diagnosis?' '+rx.diagnosis:''}`;
   const w=window.open('','_blank','width=800,height=900');
@@ -1581,8 +1581,13 @@ function printRxDetail(rx){
   w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${title}</title>${styles}<style>
     body{background:#fff;color:var(--text-1);padding:24px;font-family:var(--font-sans)}
     .tbl-wrap{overflow:visible!important}
-    @page{margin:14mm}
-    @media print{body{padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+    @page{margin:10mm}
+    table{font-size:12px!important}
+    th,td{padding:3px 6px!important}
+    .tbl-wrap+div{margin-top:.5rem!important;gap:.5rem!important}
+    .tbl-wrap+div>div{padding:.5rem .75rem!important}
+    .tbl-wrap+div td{padding:2px 0!important}
+    @media print{body{padding:0!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
     *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   </style></head><body>${clone.innerHTML}</body></html>`);
   w.document.close();
