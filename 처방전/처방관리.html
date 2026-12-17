@@ -210,6 +210,28 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;}
 .sync-modal input:focus{border-color:var(--violet-d);box-shadow:0 0 0 2px var(--violet-light);}
 .sync-modal-actions{display:flex;gap:8px;margin-top:1rem;}
 .sync-modal-actions .btn{flex:1;}
+/* 투약 반응 탭 */
+body.wide-view .container{max-width:1280px;}
+.rsp-grid{display:grid;grid-template-columns:260px 1fr 1fr;gap:.75rem;align-items:start;}
+.rsp-col{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 1px 3px rgba(0,0,0,0.04);max-height:calc(100vh - 230px);overflow-y:auto;min-height:200px;}
+.rsp-col-pad{padding:.875rem 1rem;}
+.rsp-item{padding:8px 10px;border-bottom:1px solid var(--border);cursor:pointer;display:flex;flex-direction:column;gap:2px;}
+.rsp-item:last-child{border-bottom:none;}
+.rsp-item:hover{background:var(--surface-2);}
+.rsp-item.sel{background:var(--violet-light);}
+.rsp-item-top{display:flex;align-items:center;justify-content:space-between;gap:6px;}
+.rsp-item-name{font-size:13px;font-weight:600;color:var(--text-1);}
+.rsp-item-sub{font-size:11.5px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fus-badge{display:inline-block;padding:1px 7px;border-radius:20px;font-size:10.5px;font-weight:600;flex-shrink:0;white-space:nowrap;}
+.fus-미체크{background:#F3F4F6;color:#4B5563;}
+.fus-진행중{background:#FEF3C7;color:#92400E;}
+.fus-완료{background:#D1FAE5;color:#065F46;}
+.rsp-head{font-size:11px;font-weight:600;color:var(--text-3);letter-spacing:.04em;margin-bottom:.5rem;}
+.rsp-herb-tbl td,.rsp-herb-tbl th{padding:4px 6px;font-size:12px;}
+.rsp-herb-tbl td.rsp-reason{color:var(--text-3);font-size:11.5px;}
+.rsp-note{white-space:pre-wrap;background:var(--surface-2);border-radius:8px;padding:6px 10px;font-size:12.5px;color:var(--text-2);line-height:1.5;margin-top:.625rem;}
+.rsp-cnt{border-radius:8px;padding:.4rem .875rem;min-width:62px;text-align:center;cursor:pointer;transition:border-color .15s;border:2px solid var(--border);}
+@media(max-width:720px){.rsp-grid{grid-template-columns:1fr;}.rsp-col{max-height:none;}}
 textarea,[contenteditable]{cursor:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="16" height="20"><line x1="8" y1="1" x2="8" y2="19" stroke="%23111" stroke-width="1.2"/><line x1="4" y1="1" x2="12" y2="1" stroke="%23111" stroke-width="1.2"/><line x1="4" y1="19" x2="12" y2="19" stroke="%23111" stroke-width="1.2"/></svg>') 8 10,text;}
 </style>
 </head>
@@ -239,6 +261,7 @@ textarea,[contenteditable]{cursor:url('data:image/svg+xml,<svg xmlns="http://www
     <button class="tab active" data-tab="register">처방 등록</button>
     <button class="tab" data-tab="history">처방 이력</button>
     <button class="tab" data-tab="patients">환자 관리</button>
+    <button class="tab" data-tab="response">투약 반응</button>
     <span style="flex:1"></span>
     <button class="tab" data-tab="delivery">배송 관리</button>
     <button class="tab" data-tab="happycall">해피콜 관리</button>
@@ -247,6 +270,7 @@ textarea,[contenteditable]{cursor:url('data:image/svg+xml,<svg xmlns="http://www
   <div class="view active" id="view-register"></div>
   <div class="view" id="view-history"></div>
   <div class="view" id="view-patients"></div>
+  <div class="view" id="view-response"></div>
   <div class="view" id="view-delivery"></div>
   <div class="view" id="view-happycall"></div>
 
@@ -508,6 +532,7 @@ function renderFollowUpCheck(rx,container,opts){
     if(f.checkedAt){if(!d){d=document.createElement('span');d.className='fu-date';item.querySelector('.fu-ctrl').appendChild(d);}d.textContent=f.checkedAt.slice(5);}
     else if(d)d.remove();
     scheduleFuSave();
+    if(opts.onChange)opts.onChange();
   };
   container.querySelectorAll('.fu-item').forEach(item=>{
     const f=fus[Number(item.dataset.fi)];
@@ -521,6 +546,9 @@ function renderFollowUpCheck(rx,container,opts){
     memo.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();memo.blur();}});
   });
 }
+// 투약 반응 상태: 모든 질문 status → 완료, 일부 → 진행중, 없음 → 미체크
+function fuState(rx){const f=(rx&&rx.followUps)||[];const n=f.filter(x=>x.status).length;return !n?'미체크':n<f.length?'진행중':'완료';}
+function fuBadge(st){return`<span class="fus-badge fus-${st}">${st}</span>`;}
 // 처방 등록 화면의 확인 질문 입력 카드
 function renderFollowUpEditor(){
   const box=document.getElementById('rx-fu-list');
@@ -890,7 +918,7 @@ function renderRegister(){
         </div>
         <div class="form-row" style="margin-bottom:.75rem">
           <div class="form-group grow"><label>메모</label><textarea id="rx-note" placeholder="메모 (선택)" rows="2"
-            style="border:1px solid var(--border-2);border-radius:8px;padding:7px 10px;font-size:13px;font-family:var(--font-sans);outline:none;background:var(--surface);color:var(--text-1);width:100%;resize:none;overflow:hidden;">${rx?.note||''}</textarea></div>
+            style="border:1px solid var(--border-2);border-radius:8px;padding:7px 10px;font-size:13px;font-family:var(--font-sans);outline:none;background:var(--surface);color:var(--text-1);width:100%;resize:vertical;overflow-y:auto;max-height:240px;">${rx?.note||''}</textarea></div>
         </div>
         <div class="form-row" style="margin-bottom:.75rem;flex-wrap:nowrap;align-items:flex-end">
           <div class="form-group" style="flex:1;min-width:0"><label>첩수</label><input type="number" id="rx-packs" value="${rx?.packs||20}" min="1"></div>
@@ -1214,7 +1242,8 @@ function renderRegister(){
   });
 
   const noteEl=document.getElementById('rx-note');
-  const autoResize=()=>{noteEl.style.height='auto';noteEl.style.height=noteEl.scrollHeight+'px';};
+  // grow-only: 내용이 넘칠 때만 높이를 늘리고(최대 240px), 그 이상은 내부 스크롤
+  const autoResize=()=>{if(noteEl.scrollHeight>noteEl.offsetHeight&&noteEl.offsetHeight<240)noteEl.style.height=Math.min(noteEl.scrollHeight+2,240)+'px';};
   noteEl.addEventListener('input',autoResize);
   autoResize();
 
@@ -1457,7 +1486,7 @@ function updateHistList(){
       <td>${r.date}</td><td><b>${r.patientName}</b></td>
       <td>${r.category?`<span class="cat-badge cat-${r.category}">${r.category}</span>`:'-'}</td>
       <td style="white-space:nowrap;color:var(--text-2);font-size:12px">${(r.sessionCur&&r.sessionTotal)?`${r.sessionCur}/${r.sessionTotal}차`:(r.sessionCur?`${r.sessionCur}차`:(r.sessionTotal?`/${r.sessionTotal}차`:'-'))}</td>
-      <td>${r.diagnosis||'-'}</td>
+      <td>${r.diagnosis||'-'}${(r.followUps||[]).length?' '+fuBadge(fuState(r)):''}</td>
       <td class="num">${r.packs}첩 / ${r.totalPacks||'-'}팩</td>
       <td class="num">${fmtW(r.fees?r.totalPrice:r.herbs?r.herbs.reduce((s,h)=>s+(h.unitPrice??getPrice(h.herb))*h.qtyPerPack,0)*r.packs:r.totalPrice)}원</td>
       <td>${r.outboundAt?`<span class="badge badge-done">반영됨</span>`:r.enableOutbound?`<button class="btn btn-primary btn-sm ob-btn" data-rxid="${r.id}">출고</button>`:''}</td>
@@ -2520,7 +2549,124 @@ async function saveHcModal(){
   _hcRxId=null;
   renderHappycall();
 }
+/* ── 투약 반응 탭 ── */
+let rspSearch='',rspYear='',rspMonth='',rspStatus='미체크',rspSelId=null,rspKeepId=null;
+function rspBaseList(){
+  return prescriptionsData
+    .filter(r=>(r.followUps||[]).length&&r.date)
+    .filter(r=>(!rspYear||r.date.startsWith(rspYear))&&(!rspMonth||r.date.slice(5,7)===rspMonth)&&(!rspSearch||(r.patientName||'').includes(rspSearch)))
+    .sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
+}
+function renderResponse(){
+  const el=document.getElementById('view-response');
+  if(!document.getElementById('rsp-search')){
+    const MONTHS=['01','02','03','04','05','06','07','08','09','10','11','12'];
+    el.innerHTML=`
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:.75rem;flex-wrap:wrap">
+      <div id="rsp-cnts" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+      <div style="margin-left:auto;display:flex;gap:4px;align-items:center">
+        <input id="rsp-search" type="text" placeholder="환자명" autocomplete="off" style="width:90px;height:30px;font-size:12px;padding:4px 8px">
+        <select id="rsp-year-sel" style="width:84px;height:30px;font-size:12px;padding:4px 6px"></select>
+        <select id="rsp-month-sel" style="width:72px;height:30px;font-size:12px;padding:4px 6px">
+          <option value="">월 전체</option>${MONTHS.map(m=>`<option value="${m}">${parseInt(m)}월</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div class="rsp-grid">
+      <div class="rsp-col" id="rsp-list"></div>
+      <div class="rsp-col rsp-col-pad" id="rsp-rx"></div>
+      <div class="rsp-col rsp-col-pad" id="rsp-fu"></div>
+    </div>`;
+    document.getElementById('rsp-search').addEventListener('input',e=>{rspSearch=e.target.value.trim();rspKeepId=null;updateRspList();});
+    document.getElementById('rsp-year-sel').addEventListener('change',e=>{rspYear=e.target.value;rspKeepId=null;updateRspList();});
+    document.getElementById('rsp-month-sel').addEventListener('change',e=>{rspMonth=e.target.value;rspKeepId=null;updateRspList();});
+  }
+  const years=[...new Set(prescriptionsData.filter(r=>(r.followUps||[]).length).map(r=>r.date?.slice(0,4)).filter(Boolean))].sort().reverse();
+  document.getElementById('rsp-year-sel').innerHTML=`<option value="">연도 전체</option>`+years.map(y=>`<option value="${y}"${rspYear===y?' selected':''}>${y}년</option>`).join('');
+  rspKeepId=null;
+  updateRspList();
+}
+function updateRspCounts(base){
+  const box=document.getElementById('rsp-cnts');if(!box)return;
+  const cnt={'':base.length,'미체크':0,'진행중':0,'완료':0};
+  base.forEach(r=>cnt[fuState(r)]++);
+  const sty={'':['var(--violet-d)','var(--surface-2)'],'미체크':['#4B5563','#F3F4F6'],'진행중':['#92400E','#FEF3C7'],'완료':['#065F46','#D1FAE5']};
+  box.innerHTML=['','미체크','진행중','완료'].map(k=>{
+    const [col,bg]=sty[k];const on=rspStatus===k;
+    return`<div class="rsp-cnt" data-st="${k}" style="background:${bg};border-color:${on?col:'var(--border)'};${on?'box-shadow:0 0 0 2px '+col+'33;':''}">
+      <div style="font-size:18px;font-weight:700;color:${col}">${cnt[k]}</div>
+      <div style="font-size:11px;color:${col};opacity:.75">${k||'전체'}</div></div>`;
+  }).join('');
+  box.querySelectorAll('.rsp-cnt').forEach(c=>c.addEventListener('click',()=>{rspStatus=c.dataset.st;rspKeepId=null;updateRspList();}));
+}
+function updateRspList(){
+  const listEl=document.getElementById('rsp-list');if(!listEl)return;
+  const base=rspBaseList();
+  updateRspCounts(base);
+  const list=base.filter(r=>!rspStatus||fuState(r)===rspStatus||r.id===rspKeepId);
+  if(!list.some(r=>r.id===rspSelId))rspSelId=list[0]?.id||null;
+  listEl.innerHTML=!list.length?`<div class="empty">${base.length?'해당 상태의 처방이 없습니다':'확인 질문이 있는 처방이 없습니다'}</div>`:
+    list.map(r=>{
+      const session=(r.sessionCur&&r.sessionTotal)?`${r.sessionCur}/${r.sessionTotal}차`:(r.sessionCur?`${r.sessionCur}차`:'');
+      return`<div class="rsp-item${r.id===rspSelId?' sel':''}" data-rxid="${r.id}">
+        <div class="rsp-item-top"><span class="rsp-item-name">${escH(r.patientName)}</span><span class="rsp-st">${fuBadge(fuState(r))}</span></div>
+        <div class="rsp-item-sub">${r.date}${r.diagnosis?' · '+escH(r.diagnosis):''}${session?' · '+session:''}</div>
+      </div>`;}).join('');
+  listEl.querySelectorAll('.rsp-item').forEach(it=>it.addEventListener('click',()=>{
+    rspSelId=it.dataset.rxid;
+    listEl.querySelectorAll('.rsp-item').forEach(x=>x.classList.toggle('sel',x===it));
+    renderRspDetail();
+  }));
+  renderRspDetail();
+}
+function renderRspDetail(){
+  const rxEl=document.getElementById('rsp-rx'),fuEl=document.getElementById('rsp-fu');
+  if(!rxEl||!fuEl)return;
+  const rx=prescriptionsData.find(r=>r.id===rspSelId);
+  if(!rx){rxEl.innerHTML=`<div class="empty">처방을 선택하세요</div>`;fuEl.innerHTML='';return;}
+  const herbs=rx.herbs||[];
+  const session=(rx.sessionCur&&rx.sessionTotal)?`${rx.sessionCur}/${rx.sessionTotal}차`:(rx.sessionCur?`${rx.sessionCur}차`:'');
+  const dose=(rx.dosageFreq||rx.dosageTiming)?`하루 ${rx.dosageFreq||3}회${rx.dosageTiming?' · '+rx.dosageTiming:''}`:(rx.dosage||'');
+  rxEl.innerHTML=`
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:.5rem">
+      <div>
+        <div style="font-size:15px;font-weight:700">${escH(rx.patientName)} ${rx.category?`<span class="cat-badge cat-${rx.category}">${rx.category}</span>`:''}</div>
+        <div style="font-size:12px;color:var(--text-3);margin-top:2px">${rx.date}${rx.diagnosis?' · '+escH(rx.diagnosis):''}${session?' · '+session:''}</div>
+      </div>
+      <button class="btn btn-secondary btn-sm" id="rsp-open-detail" style="flex-shrink:0">상세</button>
+    </div>
+    <div style="font-size:12px;color:var(--text-2);display:flex;flex-wrap:wrap;gap:4px 12px;margin-bottom:.5rem">
+      ${dose?`<span>복용법 <b>${escH(dose)}</b></span>`:''}
+      ${rx.days?`<span><b>${rx.days}</b>일</span>`:''}
+      <span><b>${rx.packs||'-'}</b>첩</span>
+      ${rx.totalPacks?`<span><b>${rx.totalPacks}</b>팩</span>`:''}
+      <span>약재 <b>${herbs.length}</b>종</span>
+    </div>
+    <table class="rsp-herb-tbl">
+      <thead><tr><th>#</th><th>약재명</th><th>수치</th><th class="num">첩당g</th><th>근거</th></tr></thead>
+      <tbody>${herbs.map((h,i)=>`<tr>
+        <td style="color:var(--text-3)">${i+1}</td>
+        <td${(h.herb||'').includes('녹용')?' style="color:#dc2626;font-weight:700"':' style="color:var(--text-1)"'}>${escH(h.herb)}</td>
+        <td>${escH(h.suchi||'')}</td>
+        <td class="num">${fmt(h.qtyPerPack||0)}</td>
+        <td class="rsp-reason">${escH(h.reason||'')}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+    ${rx.note?`<div class="rsp-note"><b style="font-size:11px;color:var(--text-3);font-weight:600">메모</b>\n${escH(rx.note)}</div>`:''}`;
+  document.getElementById('rsp-open-detail').addEventListener('click',()=>showDetail(rx.id));
+  fuEl.innerHTML=`<div class="rsp-head" style="display:flex;justify-content:space-between;align-items:center">투약 반응 체크 <span id="rsp-cur-st">${fuBadge(fuState(rx))}</span></div>
+    ${rx.caution?`<div class="caution-box" style="margin-bottom:.625rem"><b>⚠ 주의·변경 사인</b>${escH(rx.caution)}</div>`:''}
+    <div id="rsp-fu-box"></div>`;
+  renderFollowUpCheck(rx,document.getElementById('rsp-fu-box'),{onChange:()=>{
+    const st=fuState(rx);
+    rspKeepId=rx.id; // 필터에서 빠져도 선택 중인 처방은 유지
+    const cur=document.getElementById('rsp-cur-st');if(cur)cur.innerHTML=fuBadge(st);
+    const row=document.querySelector(`#rsp-list .rsp-item[data-rxid="${rx.id}"] .rsp-st`);if(row)row.innerHTML=fuBadge(st);
+    updateRspCounts(rspBaseList());
+  }});
+}
 function switchTab(tab){
+  document.body.classList.toggle('wide-view',tab==='response');
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===tab));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===`view-${tab}`));
   if(tab==='register'){rxHerbs=[];rxFollowUps=null;renderRegister();}
@@ -2528,6 +2674,7 @@ function switchTab(tab){
   if(tab==='patients')renderPatients();
   if(tab==='delivery')renderDelivery();
   if(tab==='happycall')renderHappycall();
+  if(tab==='response')renderResponse();
 }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
   if(t.dataset.tab==='register'&&!editingRxId)rxHerbs=[];
