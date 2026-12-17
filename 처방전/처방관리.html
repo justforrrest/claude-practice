@@ -115,7 +115,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;}
 #rx-cmp-summary b{font-weight:600;color:var(--text-1);}
 #rx-cmp-summary .rc-sum-sub b{color:var(--text-2);}
 #rx-cmp-summary .rc-sum-note{white-space:pre-wrap;color:var(--text-2);background:#F7F7F8;border-radius:6px;padding:5px 8px;font-size:12px;line-height:1.5;max-height:90px;overflow-y:auto;}
-#rx-cmp-table-wrap{flex:1;overflow-y:auto;min-height:120px;}
+#rx-cmp-table-wrap{flex:1 1 auto;overflow-y:auto;min-height:80px;}
 #rx-cmp-table-wrap table{width:100%;border-collapse:collapse;font-size:12px;}
 #rx-cmp-table-wrap th{position:sticky;top:0;background:var(--surface);text-align:right;padding:5px 8px;font-size:11px;font-weight:600;color:var(--text-3);border-bottom:1px solid var(--border);z-index:1;}
 #rx-cmp-table-wrap th:first-child{text-align:left;}
@@ -153,7 +153,15 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;}
 .fu-chip.on[data-st="악화"]{background:var(--coral-light);border-color:var(--coral);color:#B91C1C;font-weight:600;}
 .fu-memo{flex:1;min-width:0;border:none!important;background:transparent!important;box-shadow:none!important;border-radius:0!important;outline:none;font-size:12px;color:var(--text-2);padding:2px 4px!important;height:auto!important;}
 .fu-date{font-size:10.5px;color:var(--text-3);flex-shrink:0;}
-#rx-cmp-fu{padding:8px 10px;border-bottom:1px solid var(--border);max-height:260px;overflow-y:auto;flex-shrink:0;}
+#rx-cmp-fu{padding:6px 10px;border-bottom:1px solid var(--border);max-height:120px;overflow-y:auto;flex-shrink:0;}
+#rx-cmp-fu .fu-head{margin-bottom:3px;}
+.fu-ro{display:flex;flex-direction:column;gap:2px;}
+.fu-ro-row{display:flex;align-items:center;gap:5px;font-size:12px;line-height:1.5;min-width:0;}
+.fu-ro-q{color:var(--text-1);flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fu-ro-row .fu-chip{cursor:default;font-size:10.5px;padding:0 6px;}
+.fu-ro-none{font-size:10.5px;color:var(--text-3);background:#F3F4F6;border-radius:20px;padding:0 6px;flex-shrink:0;}
+.fu-ro-memo{color:var(--text-2);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1;}
+#rx-cmp-body{overflow:hidden;}
 #rx-cmp-fu:empty{display:none;}
 #detail-fu .fu-item{background:var(--surface);}
 .rx-caution-row{display:flex;align-items:center;gap:8px;margin-top:.5rem;padding-top:.625rem;border-top:1px solid var(--border);}
@@ -517,6 +525,11 @@ function renderFollowUpCheck(rx,container,opts){
   opts=opts||{};
   const fus=(rx&&rx.followUps)||[];
   if(!fus.length){container.innerHTML=opts.emptyHtml||'';return;}
+  if(opts.readonly){ // 읽기 전용 한 줄 요약 (이전 처방 참고 창)
+    container.innerHTML=(opts.title?`<div class="fu-head">${opts.title}</div>`:'')+`<div class="fu-ro">${fus.map((f,i)=>`
+      <div class="fu-ro-row"><span class="fu-ro-q">${i+1}. ${escH(f.q)}</span>${f.status?`<span class="fu-chip on" data-st="${f.status}">${f.status}</span>`:'<span class="fu-ro-none">미응답</span>'}${f.memo?`<span class="fu-ro-memo">${escH(f.memo)}</span>`:''}${f.checkedAt?`<span class="fu-date">${f.checkedAt.slice(5)}</span>`:''}</div>`).join('')}</div>`;
+    return;
+  }
   container.innerHTML=(opts.title?`<div class="fu-head">${opts.title}</div>`:'')+`<div class="fu-check">${fus.map((f,i)=>`
     <div class="fu-item" data-fi="${i}">
       <div class="fu-q">${i+1}. ${escH(f.q)}</div>
@@ -1950,9 +1963,14 @@ function loadRefRx(rxId){
       win.style.top='110px';
     }
   }
+  // 창이 화면 아래로 넘치지 않게 최대 높이 제한 → 약재 표는 안쪽 스크롤
+  function fitHeight(){if(win.classList.contains('open'))win.style.maxHeight=Math.max(160,window.innerHeight-win.offsetTop-12)+'px';}
+  function setTableH(h){tableWrap.style.flexBasis=h+'px';tableWrap.style.maxHeight=h+'px';tableWrap.style.height='';}
+  window.addEventListener('resize',fitHeight);
   function showWin(){
     win.classList.add('open');applyPos();
-    const h=localStorage.getItem(H_KEY);if(h){tableWrap.style.maxHeight=h+'px';tableWrap.style.height=h+'px';}
+    const h=localStorage.getItem(H_KEY);if(h)setTableH(h);
+    fitHeight();
     if(localStorage.getItem(COL_KEY)==='1')win.classList.add('collapsed');
   }
   function close(byUser){
@@ -2007,14 +2025,12 @@ function loadRefRx(rxId){
     if(!win.classList.contains('open'))return;
     const rx=computeDisplayList().find(r=>r.id===selId);
     if(!rx){tableWrap.innerHTML='<div class="empty" style="padding:1.5rem 1rem">처방을 선택하세요</div>';summaryEl.textContent='';fuEl.innerHTML='';fuEl.dataset.rxid='';return;}
-    // 확인 질문: 다른 처방을 고를 때만 다시 그림 (입력 중 포커스 유지)
-    if(fuEl.dataset.rxid!==rx.id){
-      fuEl.dataset.rxid=rx.id;
-      if(!rx.caution&&!(rx.followUps||[]).length)fuEl.innerHTML='';
-      else{
-        fuEl.innerHTML=(rx.caution?`<div class="caution-box" style="margin-bottom:8px"><b>⚠ 주의</b>${escH(rx.caution)}</div>`:'')+'<div class="fu-inner"></div>';
-        renderFollowUpCheck(rx,fuEl.querySelector('.fu-inner'),{title:'확인 질문 — 복약 후 변화'});
-      }
+    // 확인 질문: 읽기 전용 요약 (수정은 투약 반응 탭에서)
+    fuEl.dataset.rxid=rx.id;
+    if(!rx.caution&&!(rx.followUps||[]).length)fuEl.innerHTML='';
+    else{
+      fuEl.innerHTML=(rx.caution?`<div class="caution-box" style="margin-bottom:6px"><b>⚠ 주의</b>${escH(rx.caution)}</div>`:'')+'<div class="fu-inner"></div>';
+      renderFollowUpCheck(rx,fuEl.querySelector('.fu-inner'),{title:'확인 질문',readonly:true});
     }
     const reasonMap=new Map((rx.herbs||[]).map(h=>[(h.herb||'').trim(),h.reason||'']));
     const hasReason=[...reasonMap.values()].some(Boolean);
@@ -2094,13 +2110,14 @@ function loadRefRx(rxId){
   window.addEventListener('mouseup',()=>{
     if(!dragging)return;dragging=false;document.body.style.userSelect='';
     localStorage.setItem(POS_KEY,JSON.stringify({left:win.offsetLeft,top:win.offsetTop}));
+    fitHeight();
   });
 
   // 높이 조절
   const rz=document.getElementById('rx-cmp-resize');
   let rzing=false,startY=0,startH=0;
   rz.addEventListener('mousedown',e=>{rzing=true;startY=e.clientY;startH=tableWrap.offsetHeight;document.body.style.userSelect='none';e.preventDefault();});
-  window.addEventListener('mousemove',e=>{if(!rzing)return;const nh=clamp(startH+(e.clientY-startY),100,window.innerHeight-220);tableWrap.style.maxHeight=nh+'px';tableWrap.style.height=nh+'px';});
+  window.addEventListener('mousemove',e=>{if(!rzing)return;const nh=clamp(startH+(e.clientY-startY),100,window.innerHeight-220);setTableH(nh);});
   window.addEventListener('mouseup',()=>{if(!rzing)return;rzing=false;document.body.style.userSelect='';localStorage.setItem(H_KEY,String(tableWrap.offsetHeight));});
 
   window._rxCompare={openForPatient,refresh,close};
