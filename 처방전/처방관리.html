@@ -872,7 +872,7 @@ function renderRegister(){
         </div>
         <div id="rx-fu-list"></div>
         <div class="rx-caution-row">
-          <span class="rx-caution-badge">⚠ 주의·변경 사인</span>
+          <span class="rx-caution-badge">⚠ 주의/변경</span>
           <input type="text" id="rx-caution" value="${escH(rx?.caution||'')}" placeholder="예: 속쓰림·설사 시 감량, 2주 내 부종 지속되면 처방 변경" autocomplete="off">
         </div>
       </div>
@@ -1556,7 +1556,7 @@ function showDetail(id){
         <td class="num">${fmtW((h.unitPrice??getPrice(h.herb))*h.qtyPerPack*packs)}</td>
       </tr>`).join('')}</tbody>
     </table></div>
-    ${rx.caution?`<div class="caution-box no-print" style="margin-top:.875rem"><b>⚠ 주의·변경 사인</b>${escH(rx.caution)}</div>`:''}
+    ${rx.caution?`<div class="caution-box no-print" style="margin-top:.875rem"><b>⚠ 주의/변경</b>${escH(rx.caution)}</div>`:''}
     ${(rx.followUps||[]).length?`<div class="no-print" style="margin-top:.875rem;background:var(--surface-2);border-radius:8px;padding:.875rem 1rem">
       <div style="font-size:11px;font-weight:600;color:var(--text-3);letter-spacing:.04em;margin-bottom:.5rem">다음 내원 확인 질문</div>
       <div id="detail-fu"></div></div>`:''}
@@ -2029,7 +2029,7 @@ function loadRefRx(rxId){
     fuEl.dataset.rxid=rx.id;
     if(!rx.caution&&!(rx.followUps||[]).length)fuEl.innerHTML='';
     else{
-      fuEl.innerHTML=(rx.caution?`<div class="caution-box" style="margin-bottom:6px"><b>⚠ 주의</b>${escH(rx.caution)}</div>`:'')+'<div class="fu-inner"></div>';
+      fuEl.innerHTML=(rx.caution?`<div class="caution-box" style="margin-bottom:6px"><b>⚠ 주의/변경</b>${escH(rx.caution)}</div>`:'')+'<div class="fu-inner"></div>';
       renderFollowUpCheck(rx,fuEl.querySelector('.fu-inner'),{title:'확인 질문',readonly:true});
     }
     const reasonMap=new Map((rx.herbs||[]).map(h=>[(h.herb||'').trim(),h.reason||'']));
@@ -2672,7 +2672,7 @@ function renderRspDetail(){
     </table>`;
   document.getElementById('rsp-open-detail').addEventListener('click',()=>showDetail(rx.id));
   fuEl.innerHTML=`<div class="rsp-head" style="display:flex;justify-content:space-between;align-items:center">투약 반응 체크 <span id="rsp-cur-st">${fuBadge(fuState(rx))}</span></div>
-    ${rx.caution?`<div class="caution-box" style="margin-bottom:.625rem"><b>⚠ 주의·변경 사인</b>${escH(rx.caution)}</div>`:''}
+    ${rx.caution?`<div class="caution-box" style="margin-bottom:.625rem"><b>⚠ 주의/변경</b>${escH(rx.caution)}</div>`:''}
     <div id="rsp-fu-box"></div>`;
   renderFollowUpCheck(rx,document.getElementById('rsp-fu-box'),{onChange:()=>{
     const st=fuState(rx);
