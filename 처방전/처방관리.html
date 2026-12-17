@@ -156,6 +156,11 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;}
 #rx-cmp-fu{padding:8px 10px;border-bottom:1px solid var(--border);max-height:260px;overflow-y:auto;flex-shrink:0;}
 #rx-cmp-fu:empty{display:none;}
 #detail-fu .fu-item{background:var(--surface);}
+.rx-caution-row{display:flex;align-items:center;gap:8px;margin-top:.5rem;padding-top:.625rem;border-top:1px solid var(--border);}
+.rx-caution-badge{flex-shrink:0;font-size:11px;font-weight:600;color:#B91C1C;background:var(--coral-light);border-radius:6px;padding:3px 8px;white-space:nowrap;}
+.rx-caution-row input{flex:1;min-width:0;border:none!important;background:transparent!important;box-shadow:none!important;border-radius:0!important;outline:none;font-size:13px;color:var(--text-1);padding:5px 2px!important;height:auto!important;}
+.caution-box{background:var(--coral-light);color:#991B1B;border-radius:8px;padding:6px 10px;font-size:12.5px;line-height:1.45;}
+.caution-box b{font-weight:600;margin-right:4px;}
 .fu-head{font-size:11px;font-weight:600;color:var(--text-3);letter-spacing:.04em;margin-bottom:6px;}
 #rx-cmp-resize{height:14px;cursor:ns-resize;background:repeating-linear-gradient(45deg,transparent,transparent 3px,var(--border) 3px,var(--border) 4px);flex-shrink:0;}
 /* 모달 */
@@ -825,6 +830,10 @@ function renderRegister(){
           <button type="button" class="btn btn-ghost btn-sm" id="rx-fu-add">＋ 질문 추가</button>
         </div>
         <div id="rx-fu-list"></div>
+        <div class="rx-caution-row">
+          <span class="rx-caution-badge">⚠ 주의·변경 사인</span>
+          <input type="text" id="rx-caution" value="${escH(rx?.caution||'')}" placeholder="예: 속쓰림·설사 시 감량, 2주 내 부종 지속되면 처방 변경" autocomplete="off">
+        </div>
       </div>
     </div>
 
@@ -1307,6 +1316,7 @@ async function saveRx(){
     fees,totalPrice,
     packMl:parseNum(document.getElementById('rx-water-pack-ml')?.value)||rxConfig.decoction_ml||110,
     note:document.getElementById('rx-note').value.trim(),
+    caution:(document.getElementById('rx-caution')?.value||'').trim(),
     followUps:(rxFollowUps||[]).map(q=>(q||'').trim()).filter(Boolean).map(q=>{
       const old=(prevRx?.followUps||[]).find(f=>f.q===q);
       return old?{...old}:{q,status:'',memo:'',checkedAt:''};
@@ -1504,6 +1514,7 @@ function showDetail(id){
         <td class="num">${fmtW((h.unitPrice??getPrice(h.herb))*h.qtyPerPack*packs)}</td>
       </tr>`).join('')}</tbody>
     </table></div>
+    ${rx.caution?`<div class="caution-box" style="margin-top:.875rem"><b>⚠ 주의·변경 사인</b>${escH(rx.caution)}</div>`:''}
     ${(rx.followUps||[]).length?`<div style="margin-top:.875rem;background:var(--surface-2);border-radius:8px;padding:.875rem 1rem">
       <div style="font-size:11px;font-weight:600;color:var(--text-3);letter-spacing:.04em;margin-bottom:.5rem">다음 내원 확인 질문</div>
       <div id="detail-fu"></div></div>`:''}
@@ -1861,6 +1872,7 @@ function loadRefRx(rxId){
   if(tbody)tbody.innerHTML='';
   herbs.forEach(r=>addHerbRow(r.herb,r.suchi||'',r.qty,r.unitPrice,false,r.reason||''));
   if((rx.followUps||[]).length){rxFollowUps=rx.followUps.map(f=>f.q);renderFollowUpEditor();}
+  if(rx.caution){const ce=document.getElementById('rx-caution');if(ce)ce.value=rx.caution;}
   sortHerbRows();
   calcSummary();
   document.getElementById('ref-rx-modal-overlay').classList.remove('open');
@@ -1962,7 +1974,14 @@ function loadRefRx(rxId){
     const rx=computeDisplayList().find(r=>r.id===selId);
     if(!rx){tableWrap.innerHTML='<div class="empty" style="padding:1.5rem 1rem">처방을 선택하세요</div>';summaryEl.textContent='';fuEl.innerHTML='';fuEl.dataset.rxid='';return;}
     // 확인 질문: 다른 처방을 고를 때만 다시 그림 (입력 중 포커스 유지)
-    if(fuEl.dataset.rxid!==rx.id){fuEl.dataset.rxid=rx.id;renderFollowUpCheck(rx,fuEl,{title:'확인 질문 — 복약 후 변화'});}
+    if(fuEl.dataset.rxid!==rx.id){
+      fuEl.dataset.rxid=rx.id;
+      if(!rx.caution&&!(rx.followUps||[]).length)fuEl.innerHTML='';
+      else{
+        fuEl.innerHTML=(rx.caution?`<div class="caution-box" style="margin-bottom:8px"><b>⚠ 주의</b>${escH(rx.caution)}</div>`:'')+'<div class="fu-inner"></div>';
+        renderFollowUpCheck(rx,fuEl.querySelector('.fu-inner'),{title:'확인 질문 — 복약 후 변화'});
+      }
+    }
     const reasonMap=new Map((rx.herbs||[]).map(h=>[(h.herb||'').trim(),h.reason||'']));
     const hasReason=[...reasonMap.values()].some(Boolean);
     const rsn=h=>{if(!hasReason)return '';const t=escH(reasonMap.get(h)||'');return `<td class="rc-reason-td" title="${t}">${t}</td>`;};
