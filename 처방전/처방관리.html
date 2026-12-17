@@ -229,7 +229,7 @@ body.wide-view .container{max-width:1280px;}
 .rsp-head{font-size:11px;font-weight:600;color:var(--text-3);letter-spacing:.04em;margin-bottom:.5rem;}
 .rsp-herb-tbl td,.rsp-herb-tbl th{padding:4px 6px;font-size:12px;}
 .rsp-herb-tbl td.rsp-reason{color:var(--text-3);font-size:11.5px;}
-.rsp-note{white-space:pre-wrap;background:var(--surface-2);border-radius:8px;padding:6px 10px;font-size:12.5px;color:var(--text-2);line-height:1.5;margin-top:.625rem;}
+.rsp-note{white-space:pre-wrap;background:var(--surface-2);border-radius:8px;padding:6px 10px;font-size:12.5px;color:var(--text-2);line-height:1.5;margin:0 0 .625rem;max-height:140px;overflow-y:auto;}
 .rsp-cnt{border-radius:8px;padding:.4rem .875rem;min-width:62px;text-align:center;cursor:pointer;transition:border-color .15s;border:2px solid var(--border);}
 @media(max-width:720px){.rsp-grid{grid-template-columns:1fr;}.rsp-col{max-height:none;}}
 textarea,[contenteditable]{cursor:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="16" height="20"><line x1="8" y1="1" x2="8" y2="19" stroke="%23111" stroke-width="1.2"/><line x1="4" y1="1" x2="12" y2="1" stroke="%23111" stroke-width="1.2"/><line x1="4" y1="19" x2="12" y2="19" stroke="%23111" stroke-width="1.2"/></svg>') 8 10,text;}
@@ -2642,6 +2642,7 @@ function renderRspDetail(){
       ${rx.totalPacks?`<span><b>${rx.totalPacks}</b>팩</span>`:''}
       <span>약재 <b>${herbs.length}</b>종</span>
     </div>
+    ${rx.note?`<div class="rsp-note"><b style="font-size:11px;color:var(--text-3);font-weight:600">메모</b>\n${escH(rx.note)}</div>`:''}
     <table class="rsp-herb-tbl">
       <thead><tr><th>#</th><th>약재명</th><th>수치</th><th class="num">첩당g</th><th>근거</th></tr></thead>
       <tbody>${herbs.map((h,i)=>`<tr>
@@ -2651,8 +2652,7 @@ function renderRspDetail(){
         <td class="num">${fmt(h.qtyPerPack||0)}</td>
         <td class="rsp-reason">${escH(h.reason||'')}</td>
       </tr>`).join('')}</tbody>
-    </table>
-    ${rx.note?`<div class="rsp-note"><b style="font-size:11px;color:var(--text-3);font-weight:600">메모</b>\n${escH(rx.note)}</div>`:''}`;
+    </table>`;
   document.getElementById('rsp-open-detail').addEventListener('click',()=>showDetail(rx.id));
   fuEl.innerHTML=`<div class="rsp-head" style="display:flex;justify-content:space-between;align-items:center">투약 반응 체크 <span id="rsp-cur-st">${fuBadge(fuState(rx))}</span></div>
     ${rx.caution?`<div class="caution-box" style="margin-bottom:.625rem"><b>⚠ 주의·변경 사인</b>${escH(rx.caution)}</div>`:''}
