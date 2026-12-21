@@ -1852,12 +1852,14 @@ function showRefRxModal(patId,patName){
       <div style="flex:1;overflow-y:auto;padding:.875rem 1rem">
         <table style="width:100%;border-collapse:collapse;font-size:13px">
           <thead><tr>
+            <th style="width:28px;text-align:center;padding:4px 6px;font-size:11px;font-weight:600;color:var(--text-3);border-bottom:2px solid var(--border);letter-spacing:.03em">#</th>
             <th style="text-align:left;padding:4px 6px;font-size:11px;font-weight:600;color:var(--text-3);border-bottom:2px solid var(--border);text-transform:uppercase;letter-spacing:.03em">약재명</th>
             <th style="text-align:left;padding:4px 6px;font-size:11px;font-weight:600;color:var(--text-3);border-bottom:2px solid var(--border);text-transform:uppercase;letter-spacing:.03em">수치</th>
             <th style="text-align:right;padding:4px 6px;font-size:11px;font-weight:600;color:var(--text-3);border-bottom:2px solid var(--border);text-transform:uppercase;letter-spacing:.03em">첩당g</th>
             <th style="text-align:right;padding:4px 6px;font-size:11px;font-weight:600;color:var(--text-3);border-bottom:2px solid var(--border);text-transform:uppercase;letter-spacing:.03em">총량g</th>
           </tr></thead>
-          <tbody>${rx.herbs.map(h=>`<tr>
+          <tbody>${rx.herbs.map((h,i)=>`<tr>
+            <td style="padding:5px 6px;border-bottom:1px solid var(--border);text-align:center;color:var(--text-3);font-size:12px;font-variant-numeric:tabular-nums">${i+1}</td>
             <td style="padding:5px 6px;border-bottom:1px solid var(--border)">${h.herb}</td>
             <td style="padding:5px 6px;border-bottom:1px solid var(--border);color:var(--text-3)">${h.suchi||''}</td>
             <td style="padding:5px 6px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums">${h.qtyPerPack}</td>
