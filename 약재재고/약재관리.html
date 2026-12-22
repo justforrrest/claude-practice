@@ -1010,7 +1010,7 @@ function renderOutboundTbody(){
   if(outboundMonth&&!obMonths.includes(outboundMonth))outboundMonth='';
   const obBase=outboundMonth?allSorted.filter(r=>r.date.startsWith(outboundMonth)):allSorted;
   const obQ=outboundSearch.trim();
-  const filtered=obQ?obBase.filter(r=>r.herb.includes(obQ)):(outboundMonth?obBase:obBase.slice(0,50));
+  const filtered=obQ?obBase.filter(r=>r.herb.includes(obQ)||(r.note||'').includes(obQ)||(r.purpose||'').includes(obQ)):(outboundMonth?obBase:obBase.slice(0,50));
   tbody.innerHTML=filtered.length===0?'<tr><td colspan="6" class="empty">출고 이력이 없습니다</td></tr>':filtered.map(r=>{
     if(editingOutboundId===r.id){
       return`<tr style="background:var(--violet-light)">
@@ -1101,7 +1101,7 @@ function renderOutbound(){
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.75rem;">
       <div class="section-title" style="margin:0">출고 이력</div>
       <div style="display:flex;align-items:center;gap:.5rem;flex-shrink:0;">
-        <input type="text" id="ob-search" placeholder="약재명 검색" style="width:140px;border:1px solid var(--border-2);border-radius:8px;padding:4px 10px;font-size:13px;font-family:var(--font-sans);outline:none;color:var(--text-1);background:var(--surface);">
+        <input type="text" id="ob-search" placeholder="약재·환자·처방명 검색" style="width:180px;border:1px solid var(--border-2);border-radius:8px;padding:4px 10px;font-size:13px;font-family:var(--font-sans);outline:none;color:var(--text-1);background:var(--surface);">
         <select id="ob-month-sel" style="width:auto;flex-shrink:0;border:1px solid var(--border-2);border-radius:8px;padding:4px 10px;font-size:13px;font-family:var(--font-sans);outline:none;color:var(--text-1);background:var(--surface);">${monthOpts}</select>
       </div>
     </div>
