@@ -299,6 +299,11 @@ textarea,[contenteditable]{cursor:url('data:image/svg+xml,<svg xmlns="http://www
   <div class="modal" id="rx-history-modal-content" style="max-width:500px"></div>
 </div>
 
+<!-- 휴지통 모달 -->
+<div class="modal-overlay" id="trash-modal-overlay">
+  <div class="modal" id="trash-modal-content" style="max-width:640px"></div>
+</div>
+
 <!-- 이전 처방 참고 모달 -->
 <div class="modal-overlay" id="ref-rx-modal-overlay">
   <div class="modal" id="ref-rx-modal-content" style="max-width:700px;padding:0;overflow:hidden"></div>
@@ -488,7 +493,9 @@ let herbsData=[];
 let settingsData={prices:{},hidden:{}};
 let deliveriesData=[];
 
-const RX_KEYS={patients:'rx_patients_v1',prescriptions:'rx_prescriptions_v1',config:'rx_config_v1',deliveries:'rx_deliveries_v1'};
+const RX_KEYS={patients:'rx_patients_v1',prescriptions:'rx_prescriptions_v1',config:'rx_config_v1',deliveries:'rx_deliveries_v1',trash:'rx_trash_v1'};
+const TRASH_DAYS=30;
+let trashData=[];
 const HERB_KEYS={herbs:'herb_herbs_v1',settings:'herb_settings_v1',outbound:'herb_outbound_v1'};
 
 let rxConfig={
@@ -1435,6 +1442,7 @@ function renderHistory(){
           <select id="hist-month-sel" style="border:1px solid var(--border-2);border-radius:8px;padding:4px 6px;font-size:13px;font-family:var(--font-sans);background:var(--surface);color:var(--text-1);outline:none"></select>
         </div>
         <span id="hist-batch-wrap"></span>
+        ${trashBtnHtml('hist-trash-btn')}
       </div>
     </div>
     <div id="hist-count" style="text-align:right;font-size:11px;color:var(--text-3);margin-bottom:4px"></div>
@@ -1463,7 +1471,9 @@ function renderHistory(){
     });
     document.getElementById('hist-year-sel').addEventListener('change',e=>{histYear=e.target.value;updateHistList();});
     document.getElementById('hist-month-sel').addEventListener('change',e=>{histMonth=e.target.value;updateHistList();});
+    document.getElementById('hist-trash-btn').addEventListener('click',openTrash);
   }
+  refreshTrashBtns();
   const bw=document.getElementById('hist-batch-wrap');
   if(bw){
     bw.innerHTML=prescriptionsData.some(r=>!r.fees)?`<button class="btn btn-secondary btn-sm" id="batch-fees-btn">비용 일괄 적용</button>`:'';
@@ -1653,10 +1663,123 @@ async function reflectOutbound(id){
 
 async function deleteRx(id){
   const rx=prescriptionsData.find(r=>r.id===id);
-  if(!confirm(`${rx?.patientName||''}의 처방을 삭제하시겠습니까?`))return;
+  if(!rx)return;
+  let outbound=await load(HERB_KEYS.outbound)||[];
+  const linked=outbound.filter(o=>o.rxId===id);
+  let msg=`${rx.patientName||''}의 처방을 휴지통으로 옮길까요?\n(${TRASH_DAYS}일 안에 휴지통에서 복원할 수 있습니다)`;
+  if(linked.length)msg+=`\n\n약재관리 출고 ${linked.length}줄도 함께 삭제됩니다.`;
+  else if(rx.outboundAt)msg+=`\n\n⚠ 출고 반영된 처방이지만 연결된 출고 기록을 찾지 못했습니다.\n약재관리 출고 탭에서 직접 확인해주세요.`;
+  if(!confirm(msg))return;
+  trashData.unshift({id:uid(),type:'rx',deletedAt:Date.now(),data:rx,outbound:linked});
+  if(linked.length){
+    const ids=new Set(linked.map(o=>o.id));
+    outbound=outbound.filter(o=>!ids.has(o.id));
+    await save(HERB_KEYS.outbound,outbound);
+  }
   prescriptionsData=prescriptionsData.filter(r=>r.id!==id);
   await save(RX_KEYS.prescriptions,prescriptionsData);
+  await save(RX_KEYS.trash,trashData);
   renderHistory();
+  showToast('휴지통으로 이동했습니다');
+}
+
+/* ── 휴지통 ── */
+function trashBtnHtml(id){
+  const n=trashData.length;
+  return`<button class="btn btn-sm ${n?'btn-secondary':'btn-ghost'} trash-open-btn" id="${id}" style="flex-shrink:0" title="삭제한 처방·환자 (${TRASH_DAYS}일 보관)">🗑 휴지통${n?' '+n:''}</button>`;
+}
+function refreshTrashBtns(){
+  ['hist-trash-btn','pat-trash-btn'].forEach(id=>{
+    const b=document.getElementById(id);if(!b)return;
+    const n=trashData.length;
+    b.textContent=`🗑 휴지통${n?' '+n:''}`;
+    b.classList.toggle('btn-secondary',!!n);b.classList.toggle('btn-ghost',!n);
+  });
+}
+function purgeTrash(){
+  const limit=Date.now()-TRASH_DAYS*86400000;
+  const before=trashData.length;
+  trashData=trashData.filter(t=>t.deletedAt>=limit);
+  return trashData.length!==before;
+}
+function trashDaysLeft(t){
+  return Math.max(0,Math.ceil((t.deletedAt+TRASH_DAYS*86400000-Date.now())/86400000));
+}
+function openTrash(){
+  renderTrash();
+  document.getElementById('trash-modal-overlay').classList.add('open');
+}
+function renderTrash(){
+  const box=document.getElementById('trash-modal-content');
+  const list=[...trashData].sort((a,b)=>b.deletedAt-a.deletedAt);
+  const fmtDt=ts=>{const d=new Date(ts);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;};
+  box.innerHTML=`
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:.375rem">
+      <h3 style="margin:0;font-size:16px;font-weight:600">휴지통</h3>
+      <span style="font-size:12px;color:var(--text-3)">${list.length}건</span>
+      <button class="btn btn-sm btn-ghost" id="trash-close" style="margin-left:auto">닫기</button>
+    </div>
+    <div style="font-size:12px;color:var(--text-3);margin-bottom:.875rem">삭제한 처방·환자는 ${TRASH_DAYS}일 동안 보관된 뒤 자동으로 비워집니다. 처방을 복원하면 함께 지워진 약재관리 출고도 되돌아옵니다.</div>
+    ${!list.length?`<div class="empty" style="padding:2rem 0;text-align:center;color:var(--text-3)">휴지통이 비어 있습니다</div>`:
+    `<div style="display:flex;flex-direction:column;gap:6px">${list.map(t=>{
+      const d=t.data||{};
+      const isRx=t.type==='rx';
+      const title=isRx?`<b>${d.patientName||'-'}</b> <span style="color:var(--text-2)">${d.date||''}</span> ${d.diagnosis||''}`:`<b>${d.name||'-'}</b> <span style="color:var(--text-2)">${d.birth||''}</span>`;
+      const sub=isRx?`${d.packs||'-'}첩${(t.outbound||[]).length?` · 출고 ${(t.outbound||[]).length}줄 함께 보관`:''}`:'환자 정보 (처방 이력은 그대로 남아 있음)';
+      return`<div style="display:flex;align-items:center;gap:10px;padding:.625rem .75rem;background:var(--surface-2,#f7f7f8);border-radius:10px">
+        <span class="badge" style="background:${isRx?'var(--violet-light,#ede9fe)':'#e0f2fe'};color:${isRx?'#5b21b6':'#075985'};flex-shrink:0">${isRx?'처방':'환자'}</span>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:13px">${title}</div>
+          <div style="font-size:11px;color:var(--text-3);margin-top:2px">${sub} · 삭제 ${fmtDt(t.deletedAt)} · ${trashDaysLeft(t)}일 후 영구 삭제</div>
+        </div>
+        <button class="btn btn-primary btn-sm trash-restore" data-tid="${t.id}" style="flex-shrink:0">복원</button>
+        <button class="btn btn-ghost btn-sm trash-purge" data-tid="${t.id}" style="flex-shrink:0">영구 삭제</button>
+      </div>`;
+    }).join('')}</div>`}`;
+  document.getElementById('trash-close').addEventListener('click',()=>document.getElementById('trash-modal-overlay').classList.remove('open'));
+  box.querySelectorAll('.trash-restore').forEach(b=>b.addEventListener('click',()=>restoreTrash(b.dataset.tid)));
+  box.querySelectorAll('.trash-purge').forEach(b=>b.addEventListener('click',()=>purgeTrashItem(b.dataset.tid)));
+}
+function afterTrashChange(){
+  renderTrash();refreshTrashBtns();
+  if(document.getElementById('hist-tbody'))renderHistory();
+  if(document.getElementById('pat-tbody'))updatePatList();
+}
+async function restoreTrash(tid){
+  const t=trashData.find(x=>x.id===tid);
+  if(!t)return;
+  const d=t.data||{};
+  if(t.type==='rx'){
+    if(prescriptionsData.some(r=>r.id===d.id)){alert('같은 처방이 이미 처방 이력에 있어 복원할 수 없습니다.');return;}
+    const obN=(t.outbound||[]).length;
+    if(!confirm(`${d.patientName||''} ${d.date||''} 처방을 복원할까요?${obN?`\n약재관리 출고 ${obN}줄도 복원됩니다.`:''}`))return;
+    if(obN){
+      let outbound=await load(HERB_KEYS.outbound)||[];
+      const exist=new Set(outbound.map(o=>o.id));
+      t.outbound.forEach(o=>{if(!exist.has(o.id))outbound.push(o);});
+      await save(HERB_KEYS.outbound,outbound);
+    }
+    prescriptionsData.push(d);
+    await save(RX_KEYS.prescriptions,prescriptionsData);
+  }else{
+    if(patientsData.some(p=>p.id===d.id)){alert('같은 환자가 이미 있어 복원할 수 없습니다.');return;}
+    if(!confirm(`${d.name||''} 환자를 복원할까요?`))return;
+    patientsData.push(d);
+    await save(RX_KEYS.patients,patientsData);
+  }
+  trashData=trashData.filter(x=>x.id!==tid);
+  await save(RX_KEYS.trash,trashData);
+  afterTrashChange();
+  showToast('복원했습니다');
+}
+async function purgeTrashItem(tid){
+  const t=trashData.find(x=>x.id===tid);
+  if(!t)return;
+  const name=t.type==='rx'?`${t.data?.patientName||''} ${t.data?.date||''} 처방`:`${t.data?.name||''} 환자`;
+  if(!confirm(`${name}을(를) 영구 삭제할까요?\n되돌릴 수 없습니다.`))return;
+  trashData=trashData.filter(x=>x.id!==tid);
+  await save(RX_KEYS.trash,trashData);
+  afterTrashChange();
 }
 
 /* ── 환자 관리 탭 ── */
@@ -1674,6 +1797,7 @@ function renderPatients(){
       <div style="margin-left:auto;display:flex;gap:4px">
         <button class="btn btn-sm btn-secondary" id="pat-status-prog">진행</button>
         <button class="btn btn-sm btn-secondary" id="pat-status-done">완료</button>
+        ${trashBtnHtml('pat-trash-btn')}
       </div>
     </div>
     <div id="pat-count" style="text-align:right;font-size:11px;color:var(--text-3);margin-bottom:4px"></div>
@@ -1692,6 +1816,7 @@ function renderPatients(){
         <tbody id="pat-tbody"></tbody>
       </table></div>
     </div>`;
+    document.getElementById('pat-trash-btn').addEventListener('click',openTrash);
     const srEl=document.getElementById('pat-search');
     srEl.addEventListener('input',()=>{patSearch=srEl.value;updatePatList();});
     el.querySelectorAll('[data-cho]').forEach(b=>b.addEventListener('click',()=>{
@@ -1784,10 +1909,14 @@ function updatePatList(){
   tbody.querySelectorAll('.pat-del').forEach(b=>b.addEventListener('click',async()=>{
     const p=patientsData.find(x=>x.id===b.dataset.pid);
     const cnt=prescriptionsData.filter(r=>r.patientId===b.dataset.pid||(r.patientName===p?.name&&patientsData.filter(x=>x.name===p?.name).length===1)).length;
-    if(!confirm(`${p?.name||''} 환자를 삭제하시겠습니까?${cnt?` (처방 이력 ${cnt}건)`:''}`))return;
+    if(!confirm(`${p?.name||''} 환자를 휴지통으로 옮길까요?${cnt?` (처방 이력 ${cnt}건은 그대로 남습니다)`:''}\n(${TRASH_DAYS}일 안에 휴지통에서 복원할 수 있습니다)`))return;
+    if(p)trashData.unshift({id:uid(),type:'patient',deletedAt:Date.now(),data:p,outbound:[]});
     patientsData=patientsData.filter(x=>x.id!==b.dataset.pid);
     await save(RX_KEYS.patients,patientsData);
+    await save(RX_KEYS.trash,trashData);
     updatePatList();
+    refreshTrashBtns();
+    showToast('휴지통으로 이동했습니다');
   }));
 }
 
@@ -2730,9 +2859,10 @@ document.getElementById('sync-apply-btn').addEventListener('click',()=>{
 });
 document.getElementById('sync-code-input').addEventListener('input',e=>{e.target.value=e.target.value.toUpperCase();});
 document.getElementById('sync-modal-overlay').addEventListener('click',e=>{if(e.target===e.currentTarget)e.currentTarget.classList.remove('open');});
+document.getElementById('trash-modal-overlay').addEventListener('click',e=>{if(e.target===e.currentTarget)e.currentTarget.classList.remove('open');});
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape')return;
-  ['detail-modal-overlay','patient-modal-overlay','rx-history-modal-overlay','ref-rx-modal-overlay','price-warn-overlay','sync-modal-overlay']
+  ['detail-modal-overlay','patient-modal-overlay','rx-history-modal-overlay','ref-rx-modal-overlay','price-warn-overlay','sync-modal-overlay','trash-modal-overlay']
     .forEach(id=>{document.getElementById(id)?.classList.remove('open');});
 });
 
@@ -2821,11 +2951,14 @@ document.getElementById('import-file').addEventListener('change',async e=>{
 
 /* ── 초기화 ── */
 (async()=>{
-  const[pat,rx,hb,st,cfg,dlv]=await Promise.all([
+  const[pat,rx,hb,st,cfg,dlv,tr]=await Promise.all([
     load(RX_KEYS.patients),load(RX_KEYS.prescriptions),
     load(HERB_KEYS.herbs),load(HERB_KEYS.settings),
     load(RX_KEYS.config),load(RX_KEYS.deliveries),
+    load(RX_KEYS.trash),
   ]);
+  if(tr&&Array.isArray(tr))trashData=tr;
+  if(purgeTrash())save(RX_KEYS.trash,trashData);
   if(pat&&Array.isArray(pat))patientsData=pat;
   if(rx&&Array.isArray(rx))prescriptionsData=rx;
   if(hb&&Array.isArray(hb)&&hb.length>0)herbsData=hb;
