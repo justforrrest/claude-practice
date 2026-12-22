@@ -331,6 +331,13 @@ async function save(key,val){
   try{localStorage.setItem(key,JSON.stringify(val));setStatus('저장됨 ✓');}catch(e){return;}
   try{setSyncStatus('동기화 중...');await db.collection('users').doc(getSyncCode()).collection('data').doc(key).set({value:val,ts:Date.now()});setSyncStatus('☁ 동기화됨');}catch(e){setSyncStatus('오프라인');}
 }
+// 출고는 처방관리도 함께 쓰므로, 저장 직전에 최신 목록을 다시 읽고 내 변경만 적용한다
+async function mutateOutbound(fn){
+  const fresh=await load(KEYS.outbound);
+  if(Array.isArray(fresh))outboundData=fresh;
+  outboundData=fn(outboundData);
+  await save(KEYS.outbound,outboundData);
+}
 
 /* ── 데이터 ── */
 let inboundData=[];
@@ -1053,8 +1060,8 @@ function renderOutboundTbody(){
       const purpose=tr.querySelector('.eo-purpose').value.trim();
       const note=tr.querySelector('.eo-note').value.trim();
       if(!herb||!qty||isNaN(qty)||!date){alert('약재, 수량, 날짜를 입력해주세요.');return;}
-      outboundData=outboundData.map(r=>r.id===btn.dataset.id?{...r,herb,qty,date,purpose,note}:r);
-      await save(KEYS.outbound,outboundData);
+      const oid=btn.dataset.id;
+      await mutateOutbound(list=>list.map(r=>r.id===oid?{...r,herb,qty,date,purpose,note}:r));
       editingOutboundId=null;renderOutbound();
     });
   });
@@ -1066,8 +1073,8 @@ function renderOutboundTbody(){
   tbody.querySelectorAll('.btn-del[data-type="ob"]').forEach(btn=>{
     btn.addEventListener('click',async()=>{
       if(!confirm('삭제하시겠습니까?'))return;
-      outboundData=outboundData.filter(r=>r.id!==btn.dataset.id);
-      await save(KEYS.outbound,outboundData);
+      const oid=btn.dataset.id;
+      await mutateOutbound(list=>list.filter(r=>r.id!==oid));
       renderOutbound();
     });
   });
@@ -1126,8 +1133,8 @@ function renderOutbound(){
     const purpose=document.getElementById('out-purpose').value.trim();
     const note=document.getElementById('out-note').value.trim();
     if(!herb||!qty||isNaN(qty)||!date){alert('약재, 수량, 날짜를 입력해주세요.');return;}
-    outboundData.push({id:uid(),herb,qty,date,purpose,note});
-    await save(KEYS.outbound,outboundData);
+    const row={id:uid(),herb,qty,date,purpose,note};
+    await mutateOutbound(list=>[...list,row]);
     document.getElementById('out-qty').value='';
     document.getElementById('out-purpose').value='';
     document.getElementById('out-note').value='';
@@ -1437,14 +1444,14 @@ function renderSettings(){
 async function renameHerb(oldName,newName){
   herbsData=herbsData.map(h=>h===oldName?newName:h);
   inboundData=inboundData.map(r=>r.herb===oldName?{...r,herb:newName}:r);
-  outboundData=outboundData.map(r=>r.herb===oldName?{...r,herb:newName}:r);
   adjustData=adjustData.map(r=>r.herb===oldName?{...r,herb:newName}:r);
   ['prices','minStock','memos','priceManual'].forEach(k=>{
     if(settingsData[k]&&settingsData[k][oldName]!==undefined){settingsData[k][newName]=settingsData[k][oldName];delete settingsData[k][oldName];}
   });
   if(pricelistData[oldName]){pricelistData[newName]=pricelistData[oldName];delete pricelistData[oldName];}
   await Promise.all([
-    save(KEYS.herbs,herbsData),save(KEYS.inbound,inboundData),save(KEYS.outbound,outboundData),
+    save(KEYS.herbs,herbsData),save(KEYS.inbound,inboundData),
+    mutateOutbound(list=>list.map(r=>r.herb===oldName?{...r,herb:newName}:r)),
     save(KEYS.settings,settingsData),save(KEYS.pricelist,pricelistData),save(KEYS.adjust,adjustData),
   ]);
   renderSettings();renderStock();
@@ -2553,7 +2560,7 @@ document.getElementById('sync-modal-overlay').addEventListener('click',e=>{
     setStatus('저장 중...');
     await Promise.all([
       save(KEYS.inbound,inboundData),
-      save(KEYS.outbound,outboundData),
+      mutateOutbound(list=>list),
       save(KEYS.settings,settingsData),
       save(KEYS.suppliers,suppliersData),
       save(KEYS.pricelist,pricelistData),
@@ -2595,6 +2602,16 @@ document.getElementById('sync-modal-overlay').addEventListener('click',e=>{
     e.target.value='';
   });
 })();
+
+// 탭으로 돌아오면 출고 목록을 최신으로 (처방관리에서 반영한 줄 표시)
+document.addEventListener('visibilitychange',async()=>{
+  if(document.visibilityState!=='visible')return;
+  const fresh=await load(KEYS.outbound);
+  if(!Array.isArray(fresh))return;
+  outboundData=fresh;
+  const tb=document.getElementById('ob-tbody');
+  if(tb&&tb.offsetParent!==null&&!editingOutboundId)renderOutboundTbody();
+});
 
 document.addEventListener('input',function(e){const el=e.target,subs=[['<->','↔'],['->','→'],['=>','⇒']];if(el.isContentEditable){const sel=window.getSelection();if(!sel.rangeCount)return;const range=sel.getRangeAt(0),node=range.startContainer;if(node.nodeType!==Node.TEXT_NODE)return;const offset=range.startOffset;for(const[from,to]of subs){if(offset>=from.length&&node.textContent.slice(offset-from.length,offset)===from){node.textContent=node.textContent.slice(0,offset-from.length)+to+node.textContent.slice(offset);range.setStart(node,offset-from.length+to.length);range.collapse(true);sel.removeAllRanges();sel.addRange(range);break;}}}else if(el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&el.type==='text')){const pos=el.selectionStart;for(const[from,to]of subs){if(pos>=from.length&&el.value.slice(pos-from.length,pos)===from){el.value=el.value.slice(0,pos-from.length)+to+el.value.slice(pos);const np=pos-from.length+to.length;el.setSelectionRange(np,np);break;}}}});
 </script>
